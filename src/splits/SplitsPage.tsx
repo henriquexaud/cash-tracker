@@ -85,16 +85,20 @@ export function SplitsPage({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const live = useRef(true);
+  const latestRead = useRef(0);
 
   const refresh = async () => {
+    // A slow read started before a change must not replace the list read after it.
+    const read = ++latestRead.current;
     try {
       const next = await repository.load();
+      if (read !== latestRead.current) return;
       lastGroups.set(repository, next);
       if (!live.current) return;
       setGroups(next);
       setLoadError("");
     } catch (error) {
-      if (live.current)
+      if (live.current && read === latestRead.current)
         setLoadError(error instanceof Error ? error.message : "Não foi possível carregar as divisões.");
     }
   };

@@ -339,6 +339,54 @@ describe("Divisões", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("tentar de novo após uma resposta perdida não repete a despesa nem o acerto", async () => {
+    seed(trio());
+    window.history.replaceState(null, "", "/#splits/g1");
+    const local = createLocalSplitRepository(() => storage);
+    let lost = true;
+    // The server records the entry, but the first answer never reaches the app.
+    const saveEntry = vi.fn(async (...args: Parameters<typeof local.saveEntry>) => {
+      await local.saveEntry(...args);
+      if (lost) { lost = false; throw new Error("Não foi possível falar com o servidor."); }
+    });
+    setup({ splits: { ...local, saveEntry } });
+    fireEvent.click(await screen.findByRole("button", { name: "Adicionar despesa" }));
+    type("Descrição", "Mercado");
+    type("Valor (R$)", "30,00");
+    submit("Adicionar despesa");
+    await screen.findByText("Não foi possível falar com o servidor.");
+    submit("Adicionar despesa");
+    await screen.findByText("Despesa adicionada.");
+    expect((await local.load())[0].entries).toHaveLength(1);
+
+    lost = true;
+    fireEvent.click(screen.getByRole("button", { name: /^Acertar: Bia/ }));
+    submit("Registrar acerto");
+    await screen.findByText("Não foi possível falar com o servidor.");
+    submit("Registrar acerto");
+    await screen.findByText("Acerto registrado.");
+    expect((await local.load())[0].entries).toHaveLength(2);
+  });
+
+  it("uma leitura lenta iniciada antes de salvar não esconde a despesa nova", async () => {
+    seed(trio());
+    window.history.replaceState(null, "", "/#splits/g1");
+    const local = createLocalSplitRepository(() => storage);
+    const load = vi.fn(local.load);
+    setup({ splits: { ...local, load } });
+    await screen.findByRole("heading", { name: "Viagem", level: 2 });
+    let release = () => {};
+    load.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve([trio()]); }));
+    fireEvent(window, new Event("focus"));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar despesa" }));
+    type("Descrição", "Mercado");
+    type("Valor (R$)", "30,00");
+    submit("Adicionar despesa");
+    await screen.findByRole("button", { name: "Editar Mercado" });
+    await act(async () => release());
+    expect(screen.getByRole("button", { name: "Editar Mercado" })).toBeTruthy();
+  });
+
   it("não mostra um grupo do qual a conta não participa", async () => {
     seed(trio());
     window.history.replaceState(null, "", "/#splits/outro-grupo");

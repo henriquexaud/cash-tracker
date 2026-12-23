@@ -584,6 +584,8 @@ export default function App({
               throw new Error(
                 "O saldo confirmado da planilha deve permanecer como saldo inicial.",
               );
+            if (movement && !current.movements.some((row) => row.id === movement.id))
+              throw new Error("Essa movimentação foi excluída em outra aba ou dispositivo. Feche esta janela e confira a reserva.");
             const error = validateMovement(current, m, movement?.id);
             if (error) throw new Error(error);
             return {
@@ -826,6 +828,8 @@ export default function App({
           onClose={close}
           onSave={(g) =>
             void commit((current) => {
+              if (goal && !current.goals.some((row) => row.id === goal.id))
+                throw new Error("Esse objetivo foi excluído em outra aba ou dispositivo. Feche esta janela e confira a reserva.");
               const error = validateGoal(current, g, goal?.id);
               if (error) throw new Error(error);
               return {

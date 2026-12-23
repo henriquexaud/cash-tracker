@@ -40,6 +40,8 @@ export function createCloudRepository(
   let syncError: string | null = null;
   let pendingChanges = false;
   let inFlight: Promise<void> | null = null;
+  // An edit saved while a request is on its way is not in that request.
+  let savedInFlight = false;
   const emit = (next: SyncStatus, changed = false) => {
     if (next === status && !changed) return;
     status = next;
@@ -84,7 +86,8 @@ export function createCloudRepository(
       emit("offline");
       return Promise.resolve();
     }
-    inFlight = (async () => {
+    const attempt = async () => {
+      savedInFlight = false;
       syncError = null;
       emit("syncing");
       try {
@@ -119,6 +122,13 @@ export function createCloudRepository(
       } catch (error) {
         syncError = error instanceof SyncFailure ? error.message : "Não foi possível atualizar sua conta. Tente novamente.";
         if (active) emit(online() ? "error" : "offline", true);
+      }
+    };
+    inFlight = (async () => {
+      try {
+        // Sent right away instead of waiting for the next periodic synchronization.
+        do await attempt();
+        while (savedInFlight && !syncError && active && online());
       } finally {
         inFlight = null;
       }
@@ -184,6 +194,7 @@ export function createCloudRepository(
       baseline = materialize(saved.document);
       pendingChanges = saved.pending;
       emit(online() ? "pending" : "offline");
+      if (inFlight) savedInFlight = true;
       // The UI's commit completes after durable local storage, never after a network wait.
       void sync();
     },

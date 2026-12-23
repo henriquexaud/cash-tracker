@@ -262,7 +262,7 @@ describe("sincronização offline por conta", () => {
     await b.repo.sync?.();
     expect((await b.repo.load())!.salaries).toEqual([]);
   });
-  it("mantém pendente uma edição feita enquanto a rede enviava a versão anterior", async () => {
+  it("envia em seguida uma edição feita enquanto a rede enviava a versão anterior", async () => {
     const s = server(),
       a = s.device("a");
     await a.repo.load();
@@ -281,14 +281,31 @@ describe("sincronização offline por conta", () => {
     await edit(a.repo, (data) => {
       data.salaries[0].amount = 900000;
     });
-    release();
-    await syncing;
-    s.gate();
     expect((await a.cache.read())?.pending).toBe(true);
     expect(a.repo.getStatus?.()).toBe("pending");
-    await a.repo.sync?.();
+    release();
+    await syncing;
+    // One more request carries the edit; without new edits there is no third one.
+    expect(s.rpc).toHaveBeenCalledTimes(3);
+    expect(a.repo.getStatus?.()).toBe("synced");
     expect((await a.cache.read())?.pending).toBe(false);
     expect((await s.device("b").repo.load())!.salaries[0].amount).toBe(900000);
+  });
+  it("mantém pendente a edição feita durante um envio que falhou, sem repetir sozinho", async () => {
+    const s = server(),
+      a = s.device("a");
+    await a.repo.load();
+    let release!: () => void;
+    s.gate(new Promise<void>((resolve) => { release = resolve; }));
+    const syncing = a.repo.sync!();
+    await vi.waitFor(() => expect(s.rpc).toHaveBeenCalledTimes(2));
+    await a.repo.save(initial());
+    s.unavailable(true);
+    release();
+    await syncing;
+    expect(s.rpc).toHaveBeenCalledTimes(2);
+    expect(a.repo.getStatus?.()).toBe("error");
+    expect((await a.cache.read())?.pending).toBe(true);
   });
   it("salva sem rede e não confirma envio quando a sessão pertence a outra conta", async () => {
     const s = server(),

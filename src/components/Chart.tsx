@@ -33,11 +33,13 @@ export function Chart({
   title,
   color = "var(--chart-line, var(--green))",
   height = 210,
+  emptyText = "A evolução aparecerá depois do primeiro registro confirmado.",
 }: {
   points: ChartPoint[];
   title: string;
   color?: string;
   height?: number;
+  emptyText?: string;
 }) {
   const { hidden } = usePrivacy();
   const id = useId().replace(/:/g, "");
@@ -70,7 +72,7 @@ export function Chart({
   if (!points.length)
     return (
       <div className="chart-empty">
-        A evolução aparecerá depois do primeiro registro confirmado.
+        {emptyText}
       </div>
     );
   const left = 52,
