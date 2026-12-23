@@ -9,6 +9,7 @@ import {
   formatMoney,
   parseMoney,
   today,
+  typedDateError,
   validateGoal,
   validateMovement,
 } from "../domain/finance";
@@ -547,6 +548,8 @@ export function MovementForm({
       amount: value,
       note: note.trim(),
     };
+    const dateIssue = typedDateError(candidate.date);
+    if (dateIssue) return setError(dateIssue, "date");
     const issue = validateMovement(data, candidate, movement?.id);
     if (issue) return setError(issue);
     onSave(candidate);
@@ -932,6 +935,8 @@ export function LegacyForm({
         "Preencha o saldo exato conferido, maior ou igual a zero.",
         "amount",
       );
+    const dateIssue = typedDateError(date);
+    if (dateIssue) return setError(dateIssue, "date");
     const candidate: Movement = {
       id: newId(),
       accountId,
@@ -1091,7 +1096,8 @@ export function BalanceForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!validDate) return setError("Informe uma data válida.", "date");
+    const dateIssue = typedDateError(date);
+    if (dateIssue) return setError(dateIssue, "date");
     if (shown === null || shown < 0)
       return setError(
         "Informe o saldo atual, maior ou igual a zero, com até duas casas decimais.",

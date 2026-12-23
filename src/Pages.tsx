@@ -490,6 +490,8 @@ export function HistoryPage(props: PageProps) {
   const [range, setRange] = useState(0);
   const { year, setYear, years } = useHistoryYear(month, data.salaries.map(s => s.month));
   const stats = salaryStats(data.salaries);
+  // A change needs two records, and a first salary of zero has no percentage.
+  const comparable = stats.count > 1 && !!stats.first?.amount;
   const series = salarySeries(data.salaries);
   const records = [...data.salaries].sort((a, b) =>
     b.month.localeCompare(a.month),
@@ -572,8 +574,8 @@ export function HistoryPage(props: PageProps) {
         </div>
         <div className="history-growth">
           <TrendingUp size={19} />
-          <strong>{protect(percent(stats.growth))}</strong>
-          <span>do primeiro ao último salário</span>
+          <strong>{comparable ? protect(percent(stats.growth)) : "—"}</strong>
+          <span>{comparable ? "do primeiro ao último salário" : "Registre outro mês para comparar"}</span>
         </div>
       </section>
       <section className="metrics-strip three compact">
@@ -607,6 +609,7 @@ export function HistoryPage(props: PageProps) {
         <Chart
           points={range ? series.filter(point => point.month >= shiftMonth(month, 1 - range) && point.month <= month) : series}
           title="Histórico dos recebimentos salariais"
+          emptyText="Nenhum salário neste período. Escolha outro período para ver a evolução."
           height={248}
         />
       </section>

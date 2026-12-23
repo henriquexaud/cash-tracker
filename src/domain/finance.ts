@@ -307,6 +307,17 @@ function validDate(date: string): boolean {
   );
 }
 
+/**
+ * Typing "26" as the year of a date field yields the year 0026. Only forms check this:
+ * records already saved must keep opening, so it is not part of the stored-data rules.
+ */
+export function typedDateError(date: string): string | null {
+  if (!validDate(date)) return "Informe uma data válida.";
+  return date < "1900-01-01"
+    ? "Confira o ano da data: use quatro dígitos, como 2026."
+    : null;
+}
+
 export function validateMovement(
   data: AppData,
   movement: Movement,

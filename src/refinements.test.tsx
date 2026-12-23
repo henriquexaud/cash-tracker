@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import { BudgetPage, HistoryPage, WealthPage } from "./Pages";
 import { BudgetItemForm, SalaryForm } from "./components/EntryForms";
@@ -85,6 +85,18 @@ describe("histórico e apresentação", () => {
     expect(chart.getAttribute("aria-valuemax")).toBe("36");
   });
 
+  it("não mostra variação com um só salário e explica o período sem registros", () => {
+    const data = createEmptyData();
+    data.salaries = [{ id: "one", month: "2020-01", amount: 10000 }];
+    const view = render(<HistoryPage {...pageProps(data)} />);
+    expect(screen.getByText("Registre outro mês para comparar")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "1 ano" }));
+    expect(screen.getByText(/Nenhum salário neste período/)).toBeTruthy();
+    data.salaries = [...data.salaries, { id: "two", month: "2020-02", amount: 15000 }];
+    view.rerender(<HistoryPage {...pageProps(data)} />);
+    expect(screen.getByText("do primeiro ao último salário")).toBeTruthy();
+  });
+
   it("limita a barra acessível e informa a destinação real acima da meta", () => {
     const data = createEmptyData();
     data.accounts = [{ id: "account", name: "Reserva" }];
@@ -146,6 +158,44 @@ describe("formulários e gravação", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(app.repository.save).not.toHaveBeenCalled();
     expect(app.read().budgets[0].items).toEqual([]);
+  });
+
+  it.each(["movimentação", "objetivo"])("não recria %s que outra aba excluiu ao salvar a edição", async kind => {
+    const data = createEmptyData();
+    data.accounts = [{ id: "a", name: "Nubank" }];
+    data.movements = [
+      { id: "base", accountId: "a", date: "2020-01-01", kind: "contribution", amount: 50000, note: "" },
+      { id: "edited", accountId: "a", date: `${currentMonth()}-01`, kind: "contribution", amount: 10000, note: "" },
+    ];
+    data.goals = [{ id: "goal", name: "Viagem", accountId: "a", target: 50000, allocated: 0 }];
+    const app = setup(data);
+    await openPage("Reserva");
+    fireEvent.click(screen.getByRole("button", { name: kind === "objetivo" ? "Editar objetivo Viagem" : /^Editar Aporte de/ }));
+    const current = structuredClone(data);
+    if (kind === "objetivo") current.goals = [];
+    else current.movements = [current.movements[0]];
+    app.replace(current);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Salvar/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("excluíd");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(app.repository.save).not.toHaveBeenCalled();
+    expect(app.read()).toEqual(current);
+  });
+
+  it("recusa ano digitado com dois dígitos, sem impedir a leitura de um registro antigo assim", async () => {
+    const data = createEmptyData();
+    data.accounts = [{ id: "a", name: "Nubank" }];
+    const app = setup(data);
+    await openPage("Reserva");
+    fireEvent.click(screen.getByRole("button", { name: "Registrar aporte" }));
+    fireEvent.change(screen.getByLabelText("Valor (R$)"), { target: { value: "100,00" } });
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "0026-12-23" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar aporte" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Confira o ano");
+    expect(screen.getByLabelText("Data").getAttribute("aria-invalid")).toBe("true");
+    expect(app.repository.save).not.toHaveBeenCalled();
+    data.movements = [{ id: "m", accountId: "a", date: "0026-12-23", kind: "contribution", amount: 100, note: "" }];
+    expect(validateBackup(data).movements).toHaveLength(1);
   });
 
   it("não limpa o erro de um campo quando outro campo muda", () => {

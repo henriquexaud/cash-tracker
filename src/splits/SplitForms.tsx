@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { formatMoney, today } from "../domain/finance";
+import { formatMoney, today, typedDateError } from "../domain/finance";
 import {
   EntryForm,
   Field,
@@ -61,6 +61,8 @@ export function ExpenseForm({
   onClose: () => void;
 }) {
   const id = useId();
+  // One ID per form: trying again after a lost response updates the same entry instead of repeating it.
+  const [entryId] = useState(() => entry?.id ?? crypto.randomUUID());
   const everyone = group.members.map((member) => member.id);
   const [description, setDescription] = useState(entry?.description ?? "");
   const [amount, setAmount] = useState(entry ? moneyText(entry.amount) : "");
@@ -86,7 +88,7 @@ export function ExpenseForm({
         : everyone.filter((member) => selected.includes(member));
   const value = parsedAmount(amount);
   const candidate: SplitEntry = {
-    id: entry?.id ?? crypto.randomUUID(),
+    id: entryId,
     kind: "expense",
     description: description.trim(),
     amount: value ?? 0,
@@ -104,6 +106,8 @@ export function ExpenseForm({
     if (value === null || value <= 0)
       return setError("Informe um valor maior que zero, com até duas casas decimais.", "amount");
     if (!date) return setError("Informe a data da despesa.", "date");
+    const dateIssue = typedDateError(date);
+    if (dateIssue) return setError(dateIssue, "date");
     const invalid = validateEntry(group, candidate);
     if (invalid) return setError(invalid);
     onSave(candidate);
@@ -199,6 +203,7 @@ export function SettleForm({
   onClose: () => void;
 }) {
   const id = useId();
+  const [entryId] = useState(() => crypto.randomUUID());
   const [amount, setAmount] = useState(moneyText(debt.amount));
   const [date, setDate] = useState(today());
   const [error, setError, clearError] = useFormError(id);
@@ -211,8 +216,10 @@ export function SettleForm({
     if (value > debt.amount)
       return setError(`O acerto não pode ser maior que os ${formatMoney(debt.amount)} em aberto.`, "amount");
     if (!date) return setError("Informe a data do pagamento.", "date");
+    const dateIssue = typedDateError(date);
+    if (dateIssue) return setError(dateIssue, "date");
     const entry: SplitEntry = {
-      id: crypto.randomUUID(),
+      id: entryId,
       kind: "settlement",
       description: "",
       amount: value,
